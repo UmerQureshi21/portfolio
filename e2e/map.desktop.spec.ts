@@ -37,7 +37,7 @@ async function expectOpeningView(page: Page) {
   await expect.poll(() => shownIds(page, "data-frame")).toEqual([]);
   await expect.poll(() => shownIds(page, "data-card")).toEqual([]);
   await expect.poll(() => isShown(page.getByTestId("name-block"))).toBe(true);
-  await expect.poll(() => isShown(page.getByTestId("panel-bg"))).toBe(true);
+  await expect.poll(() => isShown(page.getByTestId("panel-hint"))).toBe(true);
 }
 
 // Labelled map: the pills have flown onto the map as its labels; panel and name are gone.
@@ -46,7 +46,7 @@ async function expectLabelledMap(page: Page) {
   await expect.poll(() => shownIds(page, "data-pill")).toEqual([]);
   await expect.poll(() => shownIds(page, "data-card")).toEqual([]);
   await expect.poll(() => isShown(page.getByTestId("name-block"))).toBe(false);
-  await expect.poll(() => isShown(page.getByTestId("panel-bg"))).toBe(false);
+  await expect.poll(() => isShown(page.getByTestId("panel-hint"))).toBe(false);
 }
 
 async function toLabelledMap(page: Page) {
@@ -73,6 +73,7 @@ test("landing view: name middle-left, section pills in the right panel, no label
   await expect(page.getByTestId("name-block")).toContainText("Always learning and building");
   // The name isn't repeated in the panel.
   await expect(page.getByTestId("info-panel")).not.toContainText("Umer Qureshi");
+  await expect(page.getByTestId("panel-hint")).toHaveText("Scroll to explore");
 
   const r = await page.evaluate(() => {
     const R = (sel: string) => document.querySelector(sel)!.getBoundingClientRect();
@@ -120,6 +121,34 @@ test("panel dropdowns start collapsed and open one at a time", async ({ page }) 
   await expect(panel.locator('[data-dropdown="contact"] a[href="mailto:umerqis21@gmail.com"]')).toHaveCount(1);
 });
 
+test("hovering a section opens its dropdown; leaving the panel closes it unless it was clicked open", async ({ page }) => {
+  await page.locator('[data-pill-toggle="education"]').hover();
+  await expect.poll(() => dropdownHeight(page, "education")).toBeGreaterThan(30);
+
+  // Hovering another section switches to it.
+  await page.locator('[data-pill-toggle="contact"]').hover();
+  await expect.poll(() => dropdownHeight(page, "contact")).toBeGreaterThan(10);
+  await expect.poll(() => dropdownHeight(page, "education")).toBe(0);
+
+  // Leaving the panel closes a hover-opened dropdown.
+  await page.mouse.move(300, 450);
+  await expect.poll(() => dropdownHeight(page, "contact")).toBe(0);
+
+  // A clicked-open one stays open after the mouse leaves.
+  await page.locator('[data-pill-toggle="work"]').click();
+  await page.mouse.move(300, 450);
+  await page.waitForTimeout(400);
+  expect(await dropdownHeight(page, "work")).toBeGreaterThan(50);
+
+  // Clicking an open section closes it, and nudging the mouse doesn't reopen it by hover.
+  await page.locator('[data-pill-toggle="work"]').click();
+  const box = (await page.locator('[data-pill-toggle="work"]').boundingBox())!;
+  await page.mouse.move(box.x + 20, box.y + 10);
+  await page.mouse.move(box.x + 30, box.y + 12);
+  await page.waitForTimeout(400);
+  expect(await dropdownHeight(page, "work")).toBe(0);
+});
+
 test("first scroll flies the pills onto the map as its labels, before any zooming", async ({ page }) => {
   await page.locator('[data-pill-toggle="work"]').click();
   await expect.poll(() => dropdownHeight(page, "work")).toBeGreaterThan(50);
@@ -150,7 +179,7 @@ test("the second scroll zooms into About: centred title, no map labels", async (
   await expect.poll(() => shownIds(page, "data-frame")).toEqual(["about"]);
 });
 
-test("section layout: centred title above one card, text left, media inset right over the map image", async ({ page }) => {
+test("About layout: a full-screen grid of tiles under the title, headshot tile over the map image", async ({ page }) => {
   await toLabelledMap(page);
   await scrollStep(page, 1);
   await expectCard(page, "about");
@@ -162,21 +191,27 @@ test("section layout: centred title above one card, text left, media inset right
         const card = R('[data-card="about"]');
         const slot = R('[data-card-media="about"]');
         const frame = R('[data-frame="about"]'); // the zoomed map image underneath
-        const text = R('[data-card="about"] h2');
         const title = R('[data-heading="about"] span');
         const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+        const tiles = [...document.querySelectorAll('[data-card="about"] > div > div')];
         return {
           slotOverMapImage: near(slot.left, frame.left) && near(slot.top, frame.top) && near(slot.width, frame.width) && near(slot.height, frame.height),
-          mediaInsideCard: slot.left >= card.left && slot.right <= card.right && slot.top >= card.top && slot.bottom <= card.bottom,
-          textLeftOfMedia: text.right <= slot.left,
-          cardCentred: near((card.left + card.right) / 2, innerWidth / 2),
+          headshotTopLeft: near(slot.left, card.left) && near(slot.top, card.top),
+          gridCentred: near((card.left + card.right) / 2, innerWidth / 2),
+          gridFillsWidth: card.width >= Math.min(1240, innerWidth - 96) - 2,
+          gridReachesBottom: innerHeight - card.bottom <= 40,
           titleCentred: near((title.left + title.right) / 2, innerWidth / 2),
-          titleAboveCard: title.bottom <= card.top,
+          titleAboveGrid: title.bottom <= card.top,
+          fiveTiles: tiles.length === 5,
+          nothingCutOff: tiles.every((t) => t.scrollHeight <= t.clientHeight + 1 && t.scrollWidth <= t.clientWidth + 1),
         };
       });
       return Object.entries(r).filter(([, ok]) => !ok).map(([k]) => k);
     }, { timeout: 10_000 })
     .toEqual([]);
+  const about = page.locator('[data-card="about"]');
+  for (const text of ["Quick facts", "Photos", "Hobbies", "Toronto, Ontario"]) await expect(about).toContainText(text);
+  await expect(about.locator("[data-photo]")).toHaveCount(3);
 });
 
 test("every section except About is one centred card with no picture", async ({ page }) => {

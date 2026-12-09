@@ -65,12 +65,49 @@ body {
     0 0 40px rgba(232, 221, 197, 0.45);
 }
 
+/* Landing-panel dropdown text, written straight onto the map: dark ink with a thin parchment
+   outline so it stays readable over the map's grid lines and lettering. The shared jot-note
+   lists fade their small print (made for a dark background), so lift that here. */
+.panel-ink {
+  zoom: 1.1;
+  color: var(--brown);
+  font-weight: 500;
+  text-shadow: 0 0 2px rgba(232, 221, 197, 0.85);
+}
+/* Same thin-outline ink for small lettering on the map (e.g. the "scroll to explore" hint) */
+.ink-thin {
+  color: var(--brown);
+  text-shadow: 0 0 2px rgba(232, 221, 197, 0.85);
+}
+.panel-ink .opacity-50 { opacity: 0.85; }
+.panel-ink .opacity-40 { opacity: 0.75; }
+/* logos sit straight on the map, without the tinted square they get on the dark phone layout */
+.panel-ink img { background: transparent; padding: 0; }
+
 .light .name-glow {
   text-shadow:
     0 0 10px rgba(0, 0, 0, 0.1),
     0 0 30px rgba(0, 0, 0, 0.06),
     0 0 60px rgba(0, 0, 0, 0.03);
 }
+
+/* About grid on smaller screens (MapJourney sets these when a row runs short) */
+[data-bento-compact-top] .bento-eyebrow { display: none; }
+[data-bento-compact-top] .bento-name { margin-top: 0; font-size: 2rem; }
+[data-bento-compact-top] .bento-bio { margin-top: 0.5rem; gap: 0.375rem; font-size: 14px; line-height: 1.5; }
+[data-bento-compact-bottom] .bento-tile { padding: 1.25rem; }
+/* quick facts as "label  value" lines */
+[data-bento-compact-bottom] .bento-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-content: space-evenly;
+  column-gap: 0.875rem;
+  row-gap: 0.5rem;
+}
+[data-bento-compact-bottom] .bento-facts > div { display: contents; }
+[data-bento-compact-bottom] .bento-facts dt { padding-top: 0.2em; }
+[data-bento-compact-bottom] .bento-hobbies p:first-child { font-size: 14px; }
+[data-bento-compact-bottom] .bento-hobbies p + p { font-size: 12px; }
 
 /* GSAP pin-spacer overflow fix */
 .pin-spacer,
