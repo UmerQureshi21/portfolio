@@ -124,23 +124,26 @@ export function EducationList({ entries, compact = false }: { entries: DetailEnt
 
 export function ProjectList({ entries }: { entries: DetailEntry[] }) {
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-2.5">
       {entries.map((entry, i) => (
-        <div key={i}>
-          <div className="flex items-center gap-2">
-            <p className="text-[0.8rem] font-medium">{entry.title}</p>
-            {entry.github && (
-              <IconLink href={entry.github}>
-                <GitHubIcon size={13} />
-              </IconLink>
-            )}
-            {entry.deployedLink && (
-              <IconLink href={entry.deployedLink}>
-                <ExternalIcon size={13} />
-              </IconLink>
-            )}
+        <div key={i} className="flex items-center gap-3">
+          <EntryLogo src={entry.logo} />
+          <div className="min-w-0 flex-1">
+            <div className="flex items-center gap-2">
+              <p className="text-[0.8rem] font-medium">{entry.title}</p>
+              {entry.github && (
+                <IconLink href={entry.github}>
+                  <GitHubIcon size={13} />
+                </IconLink>
+              )}
+              {entry.deployedLink && (
+                <IconLink href={entry.deployedLink}>
+                  <ExternalIcon size={13} />
+                </IconLink>
+              )}
+            </div>
+            {entry.description && <p className="text-[0.65rem] opacity-50 mt-0.5">{entry.description}</p>}
           </div>
-          {entry.description && <p className="text-[0.65rem] opacity-50 mt-0.5">{entry.description}</p>}
         </div>
       ))}
     </div>

@@ -95,6 +95,7 @@ export const projectDetails: DetailEntry[] = [
     title: "KarahiHub",
     meta: "",
     description: "South Asian recipe platform with RAG-powered AI assistant.",
+    logo: "/logos/karahi-hub.png",
     github: "https://github.com/UmerQureshi21",
     deployedLink: "https://karahi-hub.vercel.app/",
     tags: ["Java", "Spring Boot", "React", "TypeScript", "PostgreSQL"],
@@ -104,6 +105,7 @@ export const projectDetails: DetailEntry[] = [
     meta: "",
     description:
       "AI vacation montage generator for trimming and combining videos.",
+    logo: "/logos/trip-slice.png",
     github: "https://github.com/UmerQureshi21",
     deployedLink: "https://tidier-azure.vercel.app/",
     tags: ["Java", "Spring Boot", "React", "TypeScript", "AWS", "Docker"],
