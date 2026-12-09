@@ -4,7 +4,6 @@ import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
 import SceneArt, { MediaView, LABEL_PX, PILL_CLASS } from "./SceneArt";
 import StopCardText from "./StopCardText";
-import AboutBento from "./AboutBento";
 import MobileView, { WorkList, EducationList, ProjectList, OpenSourceList, ContactIcons } from "./MobileView";
 import { workDetails, educationDetails, projectDetails, openSourceDetails, outroLinks } from "../content/portfolioData";
 import { SCENE_W, SCENE_H, FRAME_W, FRAME_H, isBoxless } from "./sceneConfig";
@@ -13,54 +12,40 @@ import { STOPS, type Stop } from "./journeyStops";
 gsap.registerPlugin(ScrollTrigger);
 
 
-// Text-only sections: one centred card under a centred title. The camera centres the
-// section's map spot at this zoom (the frame fills this fraction of the viewport).
+// When zoomed in, a frame fills this fraction of the viewport (whichever fits first).
 const ZOOM_FILL_W = 0.4;
 const ZOOM_FILL_H = 0.55;
-const PAD = 20; // card padding
+const TEXT_MAX_W = 420; // text column width
+const GAP = 40; // between the text column and the media
+const PAD = 20; // card padding around the text column and media
 const TITLE_SPACE = 90 + 2 * PAD; // room above the card for the centred section title
 
+// Section layout while zoomed in:
+//                  [ Title ]                 <- centred
+//   ┌──────────────────────────────────────┐
+//   │  text column     │  media (inset)     │ <- one card, centred on screen
+//   └──────────────────────────────────────┘
+// The media slot sits exactly where the zoomed map frame lands (FRAME_W/H × camera scale),
+// so the card fades in around the image the camera just flew to.
 function stopLayout() {
   const vw = window.innerWidth;
   const vh = window.innerHeight;
   const scale = Math.min((vw * ZOOM_FILL_W) / FRAME_W, (vh * ZOOM_FILL_H) / FRAME_H);
+  const mediaW = FRAME_W * scale;
   const height = FRAME_H * scale;
+  const cardW = Math.min(TEXT_MAX_W, vw * 0.36);
+  const left = (vw - (cardW + GAP + mediaW)) / 2;
   const top = (vh - height + TITLE_SPACE) / 2;
-  return { scale, top, focusX: vw / 2, focusY: top + height / 2 };
-}
-
-// Sections with a picture (About): a full-screen grid of tiles (see AboutBento).
-//   ┌──────────┬───────────────────────┐
-//   │ headshot │ bio                   │  r1 = headshot height (map-frame shape)
-//   ├──────────┼─────────────┬─────────┤
-//   │ facts    │ photos      │ hobbies │  r2 = the rest
-//   └──────────┴─────────────┴─────────┘
-// The headshot tile is exactly where the camera puts the zoomed map frame, so the tiles
-// fade in around the picture the camera just flew to.
-const BENTO_MAX_W = 1240;
-const BENTO_SIDE = 48; // min margin left/right
-const BENTO_TOP = 112; // room above for the centred section title
-const BENTO_BOTTOM = 32;
-const BENTO_GAP = 16;
-function bentoLayout() {
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const w = Math.min(BENTO_MAX_W, vw - 2 * BENTO_SIDE);
-  const avail = vh - BENTO_TOP - BENTO_BOTTOM;
-  const h = Math.min(avail, w * 0.6); // on very tall screens, don't stretch: centre instead
-  const left = (vw - w) / 2;
-  const top = BENTO_TOP + (avail - h) / 2;
-  // Smaller screens get a tighter style for whichever row runs short (see index.css):
-  // a short top row (its height follows the headshot's shape) also widens the headshot column.
-  const r1Normal = (w * 0.36 * FRAME_H) / FRAME_W;
-  const compactTop = r1Normal < 260;
-  const c1 = w * (compactTop ? 0.38 : 0.36);
-  const c3 = w * 0.25;
-  const c2 = w - c1 - c3 - 2 * BENTO_GAP;
-  const r1 = (c1 * FRAME_H) / FRAME_W;
-  const r2 = h - r1 - BENTO_GAP;
-  const compactBottom = r2 < 300;
-  return { scale: c1 / FRAME_W, compactTop, compactBottom, left, top, w, h, c1, c2, c3, r1, r2, focusX: left + c1 / 2, focusY: top + r1 / 2 };
+  return {
+    scale,
+    cardLeft: left,
+    cardW,
+    mediaW,
+    top,
+    height,
+    focusX: left + cardW + GAP + mediaW / 2, // screen point the frame's centre lands on
+    focusY: top + height / 2,
+  };
 }
 
 // Camera math: transform-origin is 0 0, so to put world point (x, y) at screen point
@@ -72,12 +57,13 @@ const overview = () => ({
   y: () => window.innerHeight / 2 - (SCENE_H / 2) * overviewScale(),
   scale: overviewScale,
 });
+// Sections with a picture (About) put it in the card's right-hand slot; the rest are a
+// single centred card, so the camera just centres the section's map spot.
 const hasMedia = (s: Stop) => s.media.kind !== "none";
-const layoutFor = (s: Stop) => (hasMedia(s) ? bentoLayout() : stopLayout());
 const focusStop = (s: Stop) => ({
-  x: () => layoutFor(s).focusX - s.x * layoutFor(s).scale,
-  y: () => layoutFor(s).focusY - s.y * layoutFor(s).scale,
-  scale: () => layoutFor(s).scale,
+  x: () => (hasMedia(s) ? stopLayout().focusX : window.innerWidth / 2) - s.x * stopLayout().scale,
+  y: () => stopLayout().focusY - s.y * stopLayout().scale,
+  scale: () => stopLayout().scale,
 });
 
 // How a section's media looks before it's revealed / after the camera leaves it.
@@ -85,16 +71,13 @@ const HIDDEN_FRAME = { autoAlpha: 0, scale: 0.6, filter: "blur(12px)" };
 
 // Push the card/title geometry into CSS variables on the section so the DOM matches the camera.
 function applyStopLayout(el: HTMLElement) {
-  el.style.setProperty("--row-top", `${stopLayout().top}px`);
-  const b = bentoLayout();
-  const px: Record<string, number> = {
-    "--bento-left": b.left, "--bento-top": b.top, "--bento-w": b.w, "--bento-h": b.h, "--bento-gap": BENTO_GAP,
-    "--bento-c1": b.c1, "--bento-c2": b.c2, "--bento-c3": b.c3, "--bento-r1": b.r1, "--bento-r2": b.r2,
-  };
-  for (const [k, v] of Object.entries(px)) el.style.setProperty(k, `${v}px`);
-  el.style.setProperty("--stop-scale", String(b.scale)); // headshot drawn at map-frame size × this
-  el.toggleAttribute("data-bento-compact-top", b.compactTop);
-  el.toggleAttribute("data-bento-compact-bottom", b.compactBottom);
+  const l = stopLayout();
+  el.style.setProperty("--card-left", `${l.cardLeft}px`);
+  el.style.setProperty("--card-w", `${l.cardW}px`);
+  el.style.setProperty("--row-top", `${l.top}px`);
+  el.style.setProperty("--row-h", `${l.height}px`);
+  el.style.setProperty("--media-w", `${l.mediaW}px`);
+  el.style.setProperty("--stop-scale", String(l.scale));
 }
 
 // The site leaves out Ayro (work), OSSD (education) and TrailSense (projects, for now),
@@ -463,7 +446,7 @@ function MapJourneyDesktop() {
             key={stop.id}
             data-heading={stop.id}
             className="absolute inset-x-0 flex justify-center pointer-events-none invisible"
-            style={{ top: hasMedia(stop) ? "calc(var(--bento-top) - 80px)" : `calc(var(--row-top) - ${PAD}px - 76px)` }}
+            style={{ top: `calc(var(--row-top) - ${PAD}px - 76px)` }}
           >
             <span className="rounded-full px-6 py-1.5 font-blackletter text-4xl bg-[var(--bg)] text-[var(--fg)] border border-[var(--gold)] shadow-xl">
               {stop.name}
@@ -471,8 +454,8 @@ function MapJourneyDesktop() {
           </div>
         ))}
 
-        {/* One card per section. About: a full-screen grid of tiles around the headshot (bentoLayout).
-            Everything else: a single centred text card with inline icons (stopLayout). */}
+        {/* One card per section (see stopLayout). About: text left, picture inset right.
+            Everything else: a single centred text card with inline icons. */}
         {STOPS.map((stop, i) =>
           !hasMedia(stop) ? (
             <div
@@ -487,30 +470,43 @@ function MapJourneyDesktop() {
               <StopCardText stop={stop} />
             </div>
           ) : (
+          <div
+            key={stop.id}
+            data-card={stop.id}
+            ref={(el) => {
+              cardRefs.current[i] = el;
+            }}
+            className="absolute rounded-3xl bg-[var(--ivory)] shadow-2xl invisible"
+            style={{
+              left: `calc(var(--card-left) - ${PAD}px)`,
+              top: `calc(var(--row-top) - ${PAD}px)`,
+              width: `calc(var(--card-w) + ${GAP}px + var(--media-w) + ${2 * PAD}px)`,
+              height: `calc(var(--row-h) + ${2 * PAD}px)`,
+            }}
+          >
             <div
-              key={stop.id}
-              data-card={stop.id}
-              ref={(el) => {
-                cardRefs.current[i] = el;
-              }}
-              className="absolute invisible"
-              style={{ left: "var(--bento-left)", top: "var(--bento-top)", width: "var(--bento-w)", height: "var(--bento-h)" }}
+              className="absolute flex flex-col justify-center overflow-hidden px-4"
+              style={{ left: PAD, top: PAD, width: "var(--card-w)", height: "var(--row-h)" }}
             >
-              <AboutBento
-                headshot={
-                  // Drawn at map-frame size and scaled by the camera scale, so it matches the frame exactly
-                  <div
-                    data-card-media={stop.id}
-                    className="overflow-hidden rounded-2xl shadow-2xl"
-                    style={{ background: isBoxless(stop.media) ? "color-mix(in srgb, var(--parchment) 45%, transparent)" : undefined }}
-                  >
-                    <div style={{ width: FRAME_W, height: FRAME_H, transform: "scale(var(--stop-scale))", transformOrigin: "0 0" }}>
-                      <MediaView media={stop.media} />
-                    </div>
-                  </div>
-                }
-              />
+              <StopCardText stop={stop} />
             </div>
+            {/* Media drawn at map-frame size and scaled by the camera scale, so it matches the frame exactly */}
+            <div
+              data-card-media={stop.id}
+              className="absolute overflow-hidden rounded-2xl"
+              style={{
+                right: PAD,
+                top: PAD,
+                width: "var(--media-w)",
+                height: "var(--row-h)",
+                background: isBoxless(stop.media) ? "color-mix(in srgb, var(--parchment) 45%, transparent)" : undefined,
+              }}
+            >
+              <div style={{ width: FRAME_W, height: FRAME_H, transform: "scale(var(--stop-scale))", transformOrigin: "0 0" }}>
+                <MediaView media={stop.media} />
+              </div>
+            </div>
+          </div>
           ),
         )}
       </section>

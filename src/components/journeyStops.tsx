@@ -6,7 +6,6 @@ import { fromImage, type SceneItem } from "./sceneConfig";
 import { Logo, Note, GitHubLink, LinkedInLink, LiveLink } from "./InlineIcons";
 import IconWithPopupLabel from "./IconWithPopupLabel";
 import { projectDetails, workDetails } from "../content/portfolioData";
-import { aboutContent } from "../content/aboutContent";
 
 // One card per section, laid out top to bottom as (all but body optional):
 //   EYEBROW (small caps)
@@ -46,9 +45,15 @@ export const STOPS: Stop[] = [
     name: "About",
     ...fromImage(345, 270),
     media: { kind: "image", src: "/headshot.jpg", position: "center 30%" },
-    // The zoomed-in About view is its own tile grid (AboutBento, content in aboutContent.ts);
-    // this first bio paragraph is what the landing panel's About dropdown shows.
-    body: <p>{aboutContent.bio[0]}</p>,
+    eyebrow: "Backend · Data · Cloud",
+    title: "Umer Qureshi",
+    body: (
+      <p>
+        I love building full-stack applications and AI agents. I'm quick to pick up the newest technologies, and I
+        make a point of putting myself in uncomfortable situations, because that's where I grow the most.
+      </p>
+    ),
+    footnote: "Toronto, Ontario",
   },
   {
     id: "education",
