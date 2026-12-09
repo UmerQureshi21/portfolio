@@ -84,6 +84,7 @@ function MapJourneyDesktop() {
   const sectionRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const introRef = useRef<HTMLDivElement>(null);
+  const nameWrapRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const goToRef = useRef<(id: string) => void>(() => {});
 
@@ -159,6 +160,21 @@ function MapJourneyDesktop() {
       tl.to(introRef.current, { autoAlpha: 1, y: 0, duration: 0.3 }, "-=0.3");
       tl.addLabel("end");
 
+      // Entrance animation on page load: map fades in, then the section labels, then the name.
+      // It only touches elements/properties the scroll timeline doesn't (scene opacity, the stop
+      // wrappers, and the name card's outer wrapper), so the two never fight.
+      const stops = scene.querySelectorAll<HTMLElement>("[data-stop]");
+      const nameWrap = nameWrapRef.current!;
+      if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        gsap.set([scene, nameWrap], { opacity: 1 });
+      } else {
+        gsap
+          .timeline({ defaults: { ease: "power2.out" } })
+          .to(scene, { opacity: 1, duration: 0.9 })
+          .from(stops, { opacity: 0, y: 12, duration: 0.5, stagger: 0.08 }, 0.35)
+          .fromTo(nameWrap, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6 }, 0.7);
+      }
+
       // Clicking a map label flies the camera directly to that stop (instead of scrolling
       // through every stop in between), then syncs the scroll position to match.
       let flying = false;
@@ -218,19 +234,23 @@ function MapJourneyDesktop() {
   return (
     <div className="font-[Poppins,sans-serif] bg-[var(--bg)] text-[var(--fg)]">
       <section ref={sectionRef} className="relative w-full h-svh overflow-hidden bg-[var(--bg)]">
-        <div ref={sceneRef} className="absolute top-0 left-0">
+        {/* starts transparent; faded in by the entrance animation */}
+        <div ref={sceneRef} className="absolute top-0 left-0" style={{ opacity: 0 }}>
           <SceneArt items={STOPS} onSelect={(id) => goToRef.current(id)} />
         </div>
 
-        {/* Name as a map-legend block in the bottom-right corner (open sea), clear of the section labels */}
-        <div
-          ref={introRef}
-          data-testid="name-block"
-          className="absolute right-5 bottom-5 pointer-events-none px-5 py-3 rounded-xl border border-[var(--card-3)] backdrop-blur-sm shadow-2xl"
-          style={{ background: "color-mix(in srgb, var(--bg) 82%, transparent)" }}
-        >
-          <h1 className="name-glow font-blackletter text-4xl leading-tight">Umer Qureshi</h1>
-          <p className="text-sm text-[var(--parchment)]">Always learning and building</p>
+        {/* Name as a map-legend block in the bottom-right corner (open sea), clear of the section labels.
+            The outer wrapper is faded in on load; the inner block is faded by the scroll timeline. */}
+        <div ref={nameWrapRef} className="absolute right-5 bottom-5 pointer-events-none" style={{ opacity: 0 }}>
+          <div
+            ref={introRef}
+            data-testid="name-block"
+            className="px-5 py-3 rounded-xl border border-[var(--card-3)] backdrop-blur-sm shadow-2xl"
+            style={{ background: "color-mix(in srgb, var(--bg) 82%, transparent)" }}
+          >
+            <h1 className="name-glow font-blackletter text-4xl leading-tight">Umer Qureshi</h1>
+            <p className="text-sm text-[var(--parchment)]">Always learning and building</p>
+          </div>
         </div>
 
         {/* Centred section title above the card + media row */}

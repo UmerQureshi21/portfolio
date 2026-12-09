@@ -37,6 +37,7 @@ export default function SceneArt({ items, onSelect }: { items: SceneItem[]; onSe
       {items.map((it) => (
         <div
           key={it.id}
+          data-stop={it.id}
           className="absolute"
           style={{ left: it.x - FRAME_W / 2, top: it.y - FRAME_H / 2, width: FRAME_W }}
         >
