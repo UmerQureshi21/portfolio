@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
-import SceneArt, { MediaView } from "./SceneArt";
+import SceneArt, { MediaView, LABEL_PX, PILL_CLASS } from "./SceneArt";
 import StopCardText from "./StopCardText";
-import MobileView from "./MobileView";
+import MobileView, { WorkList, EducationList, ProjectList, OpenSourceList, ContactIcons } from "./MobileView";
 import { workDetails, educationDetails, projectDetails, openSourceDetails, outroLinks } from "../content/portfolioData";
 import { SCENE_W, SCENE_H, FRAME_W, FRAME_H, isBoxless } from "./sceneConfig";
 import { STOPS, type Stop } from "./journeyStops";
@@ -80,11 +80,41 @@ function applyStopLayout(el: HTMLElement) {
   el.style.setProperty("--stop-scale", String(l.scale));
 }
 
+// The site leaves out Ayro (work), OSSD (education) and TrailSense (projects, for now),
+// and adds RabbitMQ as its own Open Source section.
+const mapWorkDetails = workDetails.filter((w) => w.meta !== "Ayro");
+const mapEducationDetails = educationDetails.filter((e) => e.title !== "OSSD");
+const mapProjectDetails = projectDetails.filter((p) => p.title !== "TrailSense");
+
+// Quick info shown in each section's dropdown in the landing panel (same content as the phone layout).
+const PANEL_CONTENT: Record<string, ReactNode> = {
+  about: (
+    <div className="text-[0.8rem] leading-relaxed opacity-80">
+      {STOPS.find((s) => s.id === "about")!.body}
+      <p className="mt-1 text-[0.65rem] opacity-60">Backend · Data · Cloud · Toronto, Ontario</p>
+    </div>
+  ),
+  education: <EducationList entries={mapEducationDetails} compact />,
+  work: <WorkList entries={mapWorkDetails} compact />,
+  projects: <ProjectList entries={mapProjectDetails} />,
+  opensource: <OpenSourceList entries={openSourceDetails} />,
+  contact: <ContactIcons links={outroLinks} />,
+};
+
+// Pills fly from the panel to the map one after another: each starts STAGGER later (as a
+// fraction of the whole flight) and the last one still arrives at the end.
+const FLY_STAGGER = 0.06;
+const flyEase = gsap.parseEase("power2.inOut");
+
 function MapJourneyDesktop() {
+  const [openId, setOpenId] = useState<string | null>(null);
+  const pillSlotRefs = useRef<(HTMLDivElement | null)[]>([]);
+  const pillRefs = useRef<(HTMLSpanElement | null)[]>([]);
   const sectionRef = useRef<HTMLDivElement>(null);
   const sceneRef = useRef<HTMLDivElement>(null);
   const introRef = useRef<HTMLDivElement>(null);
   const nameWrapRef = useRef<HTMLDivElement>(null);
+  const panelWrapRef = useRef<HTMLDivElement>(null);
   const cardRefs = useRef<(HTMLDivElement | null)[]>([]);
   const goToRef = useRef<(id: string) => void>(() => {});
 
@@ -118,25 +148,67 @@ function MapJourneyDesktop() {
       // current section's frame is ever visible (the rest fade out so nothing can overlap).
       const frames = STOPS.map((s) => scene.querySelector<HTMLElement>(`[data-frame="${s.id}"]`)!);
       gsap.set(frames, { ...HIDDEN_FRAME, transformOrigin: "50% 50%" });
-      // Map labels: all shown on the overview, all hidden while zoomed in (the centred title takes over).
+      // Map labels: hidden on the landing view (the panel's pills stand in for them), shown on
+      // the map overview once the pills have flown there, hidden while zoomed into a section.
       const labels = STOPS.map((s) => scene.querySelector<HTMLElement>(`[data-label="${s.id}"]`)!);
+      gsap.set(labels, { autoAlpha: 0 });
+
+      // Panel pills fly to their map label's on-screen spot as fly.p goes 0 -> 1. Positions are
+      // measured every frame (pill slot vs map label), so a dropdown closing mid-flight or a
+      // window resize can't throw the pills off target.
+      const pills = pillRefs.current.filter(Boolean) as HTMLSpanElement[];
+      const slots = pillSlotRefs.current.filter(Boolean) as HTMLDivElement[];
+      // Everything in the panel except the pills fades away when the journey starts.
+      const panelFades = [...section.querySelectorAll<HTMLElement>("[data-panel-fade]")];
+      const fly = { p: 0 };
+      const applyFly = () => {
+        pills.forEach((pill, i) => {
+          const q = gsap.utils.clamp(0, 1, (fly.p - i * FLY_STAGGER) / (1 - (pills.length - 1) * FLY_STAGGER));
+          if (q === 0) {
+            pill.style.transform = "";
+            return;
+          }
+          const from = slots[i].getBoundingClientRect();
+          const to = labels[i].getBoundingClientRect();
+          const e = flyEase(q);
+          pill.style.transform = `translate(${(to.left - from.left) * e}px, ${(to.top - from.top) * e}px)`;
+        });
+      };
+      gsap.ticker.add(applyFly);
+      cleanups.push(() => gsap.ticker.remove(applyFly));
 
       const tl = gsap.timeline({
         defaults: { ease: "power2.inOut" },
         scrollTrigger: {
           trigger: sectionRef.current,
           start: "top top",
-          end: () => `+=${window.innerHeight * (STOPS.length + 1)}`,
+          end: () => `+=${window.innerHeight * (STOPS.length + 3)}`,
           pin: true,
           scrub: 1,
           invalidateOnRefresh: true,
-          snap: { snapTo: "labels", duration: { min: 0.2, max: 0.8 }, ease: "power1.inOut" },
+          // inertia: false = settle on the nearest stop. With inertia, the instant scroll jump at the
+          // end of a label-click flight can read as a fast flick and snap one section too far.
+          snap: { snapTo: "labels", duration: { min: 0.2, max: 0.8 }, ease: "power1.inOut", inertia: false },
+          // Any open dropdown closes as soon as the journey starts.
+          onUpdate: (self) => {
+            if (self.progress > 0) setOpenId(null);
+          },
         },
       });
 
       tl.set(scene, overview(), 0);
       tl.addLabel("start", 0);
-      tl.to(introRef.current, { autoAlpha: 0, y: -30, duration: 0.3 }, 0);
+      // 1) Before any zooming: the name and panel fade, and the pills fly onto the map,
+      //    handing over to the real map labels on arrival.
+      tl.to(introRef.current, { autoAlpha: 0, y: -30, duration: 0.4 }, 0);
+      tl.to(panelFades, { autoAlpha: 0, duration: 0.4 }, 0);
+      tl.to(fly, { p: 1, duration: 1.5, ease: "none" }, 0);
+      // The panel's buttons stay in place while their pills are away, so switch them off.
+      tl.set(panelWrapRef.current, { pointerEvents: "none" }, 0.01);
+      tl.set(pills, { autoAlpha: 0 });
+      tl.set(labels, { autoAlpha: 1 }, "<");
+      tl.addLabel("map", "+=0.25");
+      tl.to({}, { duration: 0.5 }); // hold on the labelled map
 
       STOPS.forEach((stop, i) => {
         tl.to(scene, { ...focusStop(stop), duration: 1 });
@@ -152,27 +224,35 @@ function MapJourneyDesktop() {
         tl.to(cards[i], { autoAlpha: 0, duration: 0.3, ease: "power2.in" }, "<");
       });
 
-      // Zoom back out and return to exactly the opening state:
-      // media hidden again (labels stay), name panel back.
+      // 2) Zoom back out to the labelled map, then the labels fly back into the panel and
+      //    the name returns: exactly the opening state.
       tl.to(scene, { ...overview(), duration: 1 });
       tl.to(frames, { ...HIDDEN_FRAME, duration: 1, ease: "power2.in" }, "<");
       tl.to(labels, { autoAlpha: 1, duration: 0.5 }, "-=0.5");
-      tl.to(introRef.current, { autoAlpha: 1, y: 0, duration: 0.3 }, "-=0.3");
+      tl.addLabel("mapEnd", "+=0.25");
+      tl.to({}, { duration: 0.5 });
+      tl.set(labels, { autoAlpha: 0 });
+      tl.set(pills, { autoAlpha: 1 }, "<");
+      tl.to(fly, { p: 0, duration: 1.5, ease: "none" });
+      tl.to(panelFades, { autoAlpha: 1, duration: 0.4 }, "-=0.4");
+      tl.to(introRef.current, { autoAlpha: 1, y: 0, duration: 0.4 }, "<");
+      tl.set(panelWrapRef.current, { pointerEvents: "auto" });
       tl.addLabel("end");
 
-      // Entrance animation on page load: map fades in, then the section labels, then the name.
-      // It only touches elements/properties the scroll timeline doesn't (scene opacity, the stop
-      // wrappers, and the name card's outer wrapper), so the two never fight.
-      const stops = scene.querySelectorAll<HTMLElement>("[data-stop]");
+      // Entrance animation on page load: map fades in, then the panel's pills one by one, then the name.
+      // It only touches elements/properties the scroll timeline doesn't (scene opacity, the pill
+      // slots, and the outer wrappers of the name and panel), so the two never fight.
       const nameWrap = nameWrapRef.current!;
+      const panelWrap = panelWrapRef.current!;
       if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        gsap.set([scene, nameWrap], { opacity: 1 });
+        gsap.set([scene, nameWrap, panelWrap], { opacity: 1 });
       } else {
         gsap
           .timeline({ defaults: { ease: "power2.out" } })
           .to(scene, { opacity: 1, duration: 0.9 })
-          .from(stops, { opacity: 0, y: 12, duration: 0.5, stagger: 0.08 }, 0.35)
-          .fromTo(nameWrap, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.6 }, 0.7);
+          .fromTo(nameWrap, { opacity: 0, y: 12 }, { opacity: 1, y: 0, duration: 0.7 }, 0.4)
+          .fromTo(panelWrap, { opacity: 0 }, { opacity: 1, duration: 0.6 }, 0.5)
+          .from(slots, { opacity: 0, x: 16, duration: 0.5, stagger: 0.07 }, 0.6);
       }
 
       // Clicking a map label flies the camera directly to that stop (instead of scrolling
@@ -239,17 +319,92 @@ function MapJourneyDesktop() {
           <SceneArt items={STOPS} onSelect={(id) => goToRef.current(id)} />
         </div>
 
-        {/* Name as a map-legend block in the bottom-right corner (open sea), clear of the section labels.
+        {/* Name written straight onto the map, middle-left (no box).
             The outer wrapper is faded in on load; the inner block is faded by the scroll timeline. */}
-        <div ref={nameWrapRef} className="absolute right-5 bottom-5 pointer-events-none" style={{ opacity: 0 }}>
-          <div
-            ref={introRef}
-            data-testid="name-block"
-            className="px-5 py-3 rounded-xl border border-[var(--card-3)] backdrop-blur-sm shadow-2xl"
-            style={{ background: "color-mix(in srgb, var(--bg) 82%, transparent)" }}
-          >
-            <h1 className="name-glow font-blackletter text-4xl leading-tight">Umer Qureshi</h1>
-            <p className="text-sm text-[var(--parchment)]">Always learning and building</p>
+        <div
+          ref={nameWrapRef}
+          className="absolute left-[5vw] top-0 bottom-0 flex items-center pointer-events-none"
+          style={{ opacity: 0 }}
+        >
+          <div ref={introRef} data-testid="name-block" className="map-ink">
+            <h1 className="font-blackletter leading-none" style={{ fontSize: "clamp(3rem, 6vw, 5.5rem)" }}>
+              Umer Qureshi
+            </h1>
+            <p className="mt-3 font-medium tracking-wide" style={{ fontSize: "clamp(1.1rem, 1.8vw, 1.6rem)" }}>
+              Always learning and building
+            </p>
+          </div>
+        </div>
+
+        {/* Landing panel over the open sea on the right: the section pills, each with a dropdown of
+            quick info (one open at a time). On scroll the pills fly onto the map as its labels,
+            and everything else in the panel fades away. */}
+        <div
+          ref={panelWrapRef}
+          className="absolute right-5 top-0 bottom-0 flex items-center"
+          style={{ width: "min(380px, 28vw)", opacity: 0 }}
+        >
+          <div data-testid="info-panel" className="relative w-full">
+            <div
+              data-panel-fade
+              data-testid="panel-bg"
+              className="absolute inset-0 rounded-xl border border-[var(--card-3)] backdrop-blur-sm shadow-2xl"
+              style={{ background: "color-mix(in srgb, var(--bg) 82%, transparent)" }}
+            />
+            <div className="relative px-6 py-5 flex flex-col gap-2.5">
+              {STOPS.map((stop, i) => {
+                const open = openId === stop.id;
+                return (
+                  <div key={stop.id}>
+                    <button
+                      type="button"
+                      data-pill-toggle={stop.id}
+                      aria-expanded={open}
+                      onClick={() => setOpenId(open ? null : stop.id)}
+                      className="group flex w-full items-center gap-3 text-left cursor-pointer"
+                    >
+                      <div ref={(el) => { pillSlotRefs.current[i] = el; }} className="flex">
+                        <span
+                          ref={(el) => { pillRefs.current[i] = el; }}
+                          data-pill={stop.id}
+                          className={`${PILL_CLASS} group-hover:bg-[var(--gold)] group-hover:text-[var(--bg)] ${open ? "!bg-[var(--gold)] !text-[var(--bg)]" : ""}`}
+                          style={{ fontSize: LABEL_PX }}
+                        >
+                          {stop.name}
+                        </span>
+                      </div>
+                      <svg
+                        data-panel-fade
+                        width="14"
+                        height="14"
+                        viewBox="0 0 24 24"
+                        fill="none"
+                        stroke="currentColor"
+                        strokeWidth="2.5"
+                        strokeLinecap="round"
+                        strokeLinejoin="round"
+                        className={`ml-auto opacity-60 transition-transform duration-300 ${open ? "rotate-180" : ""}`}
+                      >
+                        <polyline points="6 9 12 15 18 9" />
+                      </svg>
+                    </button>
+                    {/* Dropdown: animates open by growing its grid row from 0fr to 1fr */}
+                    <div
+                      data-panel-fade
+                      data-dropdown={stop.id}
+                      className={`grid transition-[grid-template-rows] duration-300 ease-out ${open ? "grid-rows-[1fr]" : "grid-rows-[0fr]"}`}
+                    >
+                      <div className="overflow-hidden" inert={!open}>
+                        <div className="pt-3 pb-2 pl-1">{PANEL_CONTENT[stop.id]}</div>
+                      </div>
+                    </div>
+                  </div>
+                );
+              })}
+              <p data-panel-fade className="mt-2 text-center text-[0.6rem] tracking-[0.2em] uppercase opacity-40">
+                Scroll to explore the map
+              </p>
+            </div>
           </div>
         </div>
 
@@ -327,14 +482,9 @@ function MapJourneyDesktop() {
   );
 }
 
-// Same breakpoint as the main site (App.tsx): below 1000px wide, show the same simple
-// jot-note layout as the main site's mobile view (no map, no photo), in the /map colours.
-// /map leaves out: Ayro (work), OSSD (education), TrailSense (projects, for now),
-// and adds RabbitMQ as its own Open Source section.
-const mapWorkDetails = workDetails.filter((w) => w.meta !== "Ayro");
-const mapEducationDetails = educationDetails.filter((e) => e.title !== "OSSD");
-const mapProjectDetails = projectDetails.filter((p) => p.title !== "TrailSense");
+// Below 1000px wide the site shows the phone layout instead of the map.
 const MOBILE_QUERY = "(max-width: 999px)";
+
 
 export default function MapJourney() {
   const [isMobile, setIsMobile] = useState(() => window.matchMedia(MOBILE_QUERY).matches);

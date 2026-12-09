@@ -21,7 +21,12 @@ export function MediaView({ media }: { media: Media }) {
 
 // On-screen label size in px. The scene is scaled by the camera, so the font size is
 // divided by the current camera scale (--cam-scale, set by MapJourney) to keep it constant.
-const LABEL_PX = 26;
+export const LABEL_PX = 26;
+
+// Pill look shared by the map labels and the desktop panel's section pills (which fly onto
+// the map and hand over to these labels, so the two must match exactly).
+export const PILL_CLASS =
+  "whitespace-nowrap rounded-full px-[0.7em] py-[0.2em] font-blackletter bg-[var(--bg)] text-[var(--fg)] border border-[var(--gold)] transition-colors duration-200";
 
 export default function SceneArt({ items, onSelect }: { items: SceneItem[]; onSelect: (id: string) => void }) {
   return (
@@ -46,7 +51,7 @@ export default function SceneArt({ items, onSelect }: { items: SceneItem[]; onSe
             type="button"
             data-label={it.id}
             onClick={() => onSelect(it.id)}
-            className="absolute bottom-full left-1/2 -translate-x-1/2 mb-[0.4em] whitespace-nowrap rounded-full px-[0.7em] py-[0.2em] font-blackletter bg-[var(--bg)] text-[var(--fg)] border border-[var(--gold)] cursor-pointer transition-colors duration-200 hover:bg-[var(--gold)] hover:text-[var(--bg)]"
+            className={`absolute bottom-full left-1/2 -translate-x-1/2 mb-[0.4em] cursor-pointer hover:bg-[var(--gold)] hover:text-[var(--bg)] ${PILL_CLASS}`}
             style={{ fontSize: `calc(${LABEL_PX}px / var(--cam-scale, 1))` }}
           >
             {it.name}
