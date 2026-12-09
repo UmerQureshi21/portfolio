@@ -2,6 +2,13 @@
 @tailwind components;
 @tailwind utilities;
 
+/* Blackletter display font, used for headings on /map (class: font-blackletter) */
+@font-face {
+  font-family: "Cloister Black";
+  src: url("/fonts/CloisterBlack.ttf") format("truetype");
+  font-display: swap;
+}
+
 :root {
   --bg: rgb(0, 0, 0);
   --fg: #fff;
@@ -16,6 +23,22 @@
   --card-1: #e0e0e0;
   --card-2: #d0d0d0;
   --card-3: #c0c0c0;
+}
+
+/* Site colour theme (applied to <html> by main.tsx) */
+.journey-theme {
+  --brown: #211b17;
+  --parchment: #d2b98c;
+  --gold: #a58b60;
+  --leather: #654b37;
+  --ivory: #e8ddc5;
+
+  /* map the site's theme variables onto the palette */
+  --bg: var(--brown);
+  --fg: var(--ivory);
+  --card-1: var(--brown);
+  --card-2: var(--leather);
+  --card-3: var(--leather);
 }
 
 body {
