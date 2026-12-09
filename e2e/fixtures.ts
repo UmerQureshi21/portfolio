@@ -36,7 +36,7 @@ export const isShown = (loc: Locator) =>
   });
 
 // Ids of the elements matching `[attr]` that are currently shown.
-export const shownIds = (page: Page, attr: "data-frame" | "data-label" | "data-card" | "data-heading") =>
+export const shownIds = (page: Page, attr: "data-frame" | "data-label" | "data-card" | "data-heading" | "data-pill") =>
   page.evaluate((a) => {
     return [...document.querySelectorAll<HTMLElement>(`[${a}]`)]
       .filter((el) => {

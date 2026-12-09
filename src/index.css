@@ -56,6 +56,15 @@ body {
     0 0 60px rgba(255, 191, 41, 0.1);
 }
 
+/* Dark "ink" lettering written straight onto the parchment map, with a soft light halo for legibility */
+.map-ink {
+  color: var(--brown);
+  text-shadow:
+    0 0 6px rgba(232, 221, 197, 0.9),
+    0 0 18px rgba(232, 221, 197, 0.7),
+    0 0 40px rgba(232, 221, 197, 0.45);
+}
+
 .light .name-glow {
   text-shadow:
     0 0 10px rgba(0, 0, 0, 0.1),

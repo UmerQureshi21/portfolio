@@ -135,7 +135,7 @@ export const STOPS: Stop[] = [
   {
     id: "opensource",
     name: "Open Source",
-    ...fromImage(610, 170),
+    ...fromImage(455, 185),
     media: { kind: "none" },
     body: (
       <ul className="space-y-3 text-xl">
