@@ -58,7 +58,12 @@ test("open source is its own section with RabbitMQ", async ({ page }) => {
 });
 
 test("contact links are all there", async ({ page }) => {
-  for (const href of ["https://github.com/UmerQureshi21", "https://linkedin.com/in/umerqureshi-m", "mailto:umerqis21@gmail.com"]) {
+  for (const href of [
+    "https://github.com/UmerQureshi21",
+    "https://linkedin.com/in/umerqureshi-m",
+    "mailto:umerqis21@gmail.com",
+    "https://x.com/qureshi2106",
+  ]) {
     await expect(page.locator(`a[href="${href}"]`).first()).toBeAttached();
   }
 });
