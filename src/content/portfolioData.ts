@@ -123,6 +123,7 @@ export const outroLinks = [
   { label: "GitHub", href: "https://github.com/UmerQureshi21" },
   { label: "LinkedIn", href: "https://linkedin.com/in/umerqureshi-m" },
   { label: "Email", href: "mailto:umerqis21@gmail.com" },
+  { label: "X", href: "https://x.com/qureshi2106" },
 ];
 
 // Open source contributions (shown as their own section on the /map mobile view).

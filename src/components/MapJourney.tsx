@@ -2,7 +2,7 @@ import { useEffect, useRef, useState, type ReactNode } from "react";
 import gsap from "gsap";
 import { ScrollTrigger } from "gsap/ScrollTrigger";
 import Lenis from "lenis";
-import SceneArt, { MediaView, LABEL_PX, PILL_CLASS } from "./SceneArt";
+import SceneArt, { MediaView, PILL_CLASS } from "./SceneArt";
 import StopCardText from "./StopCardText";
 import MobileView, { WorkList, EducationList, ProjectList, OpenSourceList, ContactIcons } from "./MobileView";
 import { workDetails, educationDetails, projectDetails, openSourceDetails, outroLinks } from "../content/portfolioData";
@@ -90,7 +90,11 @@ const mapProjectDetails = projectDetails.filter((p) => p.title !== "TrailSense")
 const PANEL_CONTENT: Record<string, ReactNode> = {
   about: (
     <div className="text-[0.8rem] leading-relaxed opacity-80">
-      {STOPS.find((s) => s.id === "about")!.body}
+      {/* A shorter take than the zoomed-in About card's bio */}
+      <p>
+        I love building full-stack apps and AI agents. I pick up new tech fast, and I chase uncomfortable
+        situations, because that's where I grow most.
+      </p>
       <p className="mt-1 text-[0.65rem] opacity-60">Backend · Data · Cloud · Toronto, Ontario</p>
     </div>
   ),
@@ -104,6 +108,10 @@ const PANEL_CONTENT: Record<string, ReactNode> = {
 // Pills fly from the panel to the map one after another: each starts STAGGER later (as a
 // fraction of the whole flight) and the last one still arrives at the end.
 const FLY_STAGGER = 0.06;
+// Pills are drawn bigger in the landing panel than as map labels (LABEL_PX in SceneArt); they
+// shrink to label size as they fly onto the map, so the handover to the real labels stays
+// seamless. Sized by window height so the panel (with a dropdown open) fits short screens too.
+const PANEL_PILL_SIZE = "clamp(24px, 3.8vh, 34px)";
 const flyEase = gsap.parseEase("power2.inOut");
 
 function MapJourneyDesktop() {
@@ -111,23 +119,18 @@ function MapJourneyDesktop() {
   // use it). Leaving the panel falls back to the pinned one, or closes everything.
   const [pinnedId, setPinnedId] = useState<string | null>(null);
   const [hoverId, setHoverId] = useState<string | null>(null);
-  const hoverTimer = useRef<number | undefined>(undefined);
   // A section closed by clicking stays closed while the mouse is still on it.
   const clickClosedId = useRef<string | null>(null);
   const openId = hoverId ?? pinnedId;
-  useEffect(() => () => window.clearTimeout(hoverTimer.current), []);
-  // Switch on mouse *movement* after a short pause, so sweeping across the list doesn't flick
-  // every dropdown open, and rows sliding under a still cursor (as one closes) don't trigger it.
+  // Opens instantly. Driven by mouse *movement* (not enter), so rows sliding under a still
+  // cursor as another dropdown closes don't switch sections by themselves.
   const hoverSection = (id: string) => {
     if (id === clickClosedId.current) return;
     clickClosedId.current = null;
-    if (id === hoverId) return;
-    window.clearTimeout(hoverTimer.current);
-    hoverTimer.current = window.setTimeout(() => setHoverId(id), 120);
+    if (id !== hoverId) setHoverId(id);
   };
   const leavePanel = () => {
     clickClosedId.current = null;
-    window.clearTimeout(hoverTimer.current);
     setHoverId(null);
   };
   const pillSlotRefs = useRef<(HTMLDivElement | null)[]>([]);
@@ -193,7 +196,12 @@ function MapJourneyDesktop() {
           const from = slots[i].getBoundingClientRect();
           const to = labels[i].getBoundingClientRect();
           const e = flyEase(q);
-          pill.style.transform = `translate(${(to.left - from.left) * e}px, ${(to.top - from.top) * e}px)`;
+          // centre to centre, scaling (about the centre) from panel size to label size. The shrink
+          // runs ahead of the movement (done ~2/3 of the way), so big pills don't crowd the map.
+          const dx = to.left + to.width / 2 - (from.left + from.width / 2);
+          const dy = to.top + to.height / 2 - (from.top + from.height / 2);
+          const s = 1 + (to.width / from.width - 1) * flyEase(Math.min(1, q * 1.5));
+          pill.style.transform = `translate(${dx * e}px, ${dy * e}px) scale(${s})`;
         });
       };
       gsap.ticker.add(applyFly);
@@ -214,7 +222,6 @@ function MapJourneyDesktop() {
           // Any open dropdown closes as soon as the journey starts.
           onUpdate: (self) => {
             if (self.progress > 0) {
-              window.clearTimeout(hoverTimer.current);
               setPinnedId(null);
               setHoverId(null);
             }
@@ -367,12 +374,12 @@ function MapJourneyDesktop() {
             and everything else in the panel fades away. */}
         <div
           ref={panelWrapRef}
-          className="absolute right-5 top-0 bottom-0 flex items-center"
-          style={{ width: "min(420px, 30vw)", opacity: 0 }}
+          className="absolute right-6 top-0 bottom-0 flex items-center"
+          style={{ width: "min(520px, 36vw)", opacity: 0 }}
         >
           <div data-testid="info-panel" className="w-full" onMouseLeave={leavePanel}>
             {/* No backdrop: the pills and dropdown text sit straight on the map. */}
-            <div className="px-6 py-5 flex flex-col gap-2.5">
+            <div className="px-6 py-5 flex flex-col" style={{ gap: "clamp(0.5rem, 1.8vh, 1rem)" }}>
               {STOPS.map((stop, i) => {
                 const open = openId === stop.id;
                 return (
@@ -383,7 +390,6 @@ function MapJourneyDesktop() {
                       aria-expanded={open}
                       onClick={() => {
                         // Click toggles the pinned section; clearing the hover makes a close show at once.
-                        window.clearTimeout(hoverTimer.current);
                         setHoverId(null);
                         setPinnedId(open ? null : stop.id);
                         clickClosedId.current = open ? stop.id : null;
@@ -395,15 +401,15 @@ function MapJourneyDesktop() {
                           ref={(el) => { pillRefs.current[i] = el; }}
                           data-pill={stop.id}
                           className={`${PILL_CLASS} group-hover:bg-[var(--leather)] ${open ? "!bg-[var(--leather)]" : ""}`}
-                          style={{ fontSize: LABEL_PX }}
+                          style={{ fontSize: PANEL_PILL_SIZE }}
                         >
                           {stop.name}
                         </span>
                       </div>
                       <svg
                         data-panel-fade
-                        width="14"
-                        height="14"
+                        width="20"
+                        height="20"
                         viewBox="0 0 24 24"
                         fill="none"
                         stroke="currentColor"
@@ -432,7 +438,7 @@ function MapJourneyDesktop() {
               <p
                 data-panel-fade
                 data-testid="panel-hint"
-                className="ink-thin mt-2 text-center text-[0.65rem] font-semibold tracking-[0.2em] uppercase"
+                className="ink-thin mt-2 text-center text-[0.8rem] font-semibold tracking-[0.2em] uppercase"
               >
                 Scroll to explore
               </p>

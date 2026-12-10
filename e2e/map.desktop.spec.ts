@@ -80,7 +80,7 @@ test("landing view: name middle-left, section pills in the right panel, no label
     const panel = R('[data-testid="info-panel"]');
     const name = R('[data-testid="name-block"]');
     return {
-      panelOnRight: panel.left > innerWidth * 0.65,
+      panelOnRight: panel.left > innerWidth * 0.5,
       panelFits: panel.top >= 0 && panel.bottom <= innerHeight,
       nameLeft: name.left < innerWidth * 0.1,
       nameVerticallyCentred: Math.abs((name.top + name.bottom) / 2 - innerHeight / 2) < 40,
@@ -111,7 +111,7 @@ test("panel dropdowns start collapsed and open one at a time", async ({ page }) 
 
   // Each section has its quick info.
   const expected: Record<string, string> = {
-    about: "full-stack applications",
+    about: "full-stack apps and AI agents",
     education: "B.Sc. Computer Science",
     opensource: "RabbitMQ Java Client",
   };
@@ -119,6 +119,7 @@ test("panel dropdowns start collapsed and open one at a time", async ({ page }) 
     await expect(panel.locator(`[data-dropdown="${id}"]`)).toContainText(text);
   }
   await expect(panel.locator('[data-dropdown="contact"] a[href="mailto:umerqis21@gmail.com"]')).toHaveCount(1);
+  await expect(panel.locator('[data-dropdown="contact"] a[href="https://x.com/qureshi2106"]')).toHaveCount(1);
 });
 
 test("hovering a section opens its dropdown; leaving the panel closes it unless it was clicked open", async ({ page }) => {
